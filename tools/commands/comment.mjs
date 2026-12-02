@@ -88,6 +88,18 @@ if (config().share?.canComment === false) {
   process.exit(3)
 }
 
+// ── 标记（2026-11-28 主人定）───────────────────────────────────────────
+// 现在用的是**主人自己的账号**，评论要能区分是谁说的 → 正文末尾必须带标记。
+// 没带就自动补上（不拦、不改别的字）。标记可在设置里改：share.commentMarker
+const MARKER = String(config().share?.commentMarker ?? '—— 寻汐').trim()
+if (MARKER) {
+  const body = String(message ?? '').trimEnd()
+  if (!body.endsWith(MARKER)) {
+    message = `${body} ${MARKER}`
+    console.log(`（已自动加标记：${MARKER}）`)
+  }
+}
+
 // 「标尺」—— 2026-10-20 主人二次定：**降级成建议**，而且**评论格式完全自由** ✓
 //   为什么改：评论是她行使自由的地方。插件只该拦"会被封号的操作"（额度 / 风控 / 账号安全），
 //   不该替她决定"什么值得说、怎么说、要不要 @ 人" ✗
@@ -149,6 +161,14 @@ if (!fs.existsSync(credPath)) {
   process.exit(3)
 }
 const cred = JSON.parse(fs.readFileSync(credPath, 'utf8'))
+// buvid3 只是设备标识：空了就自动补一个并写回（2026-11-28 加，之前会卡在 "missing buvid3"）
+if (!String(cred.buvid3 ?? '').trim()) {
+  try {
+    const { ensureBuvid3 } = await import('../lib/creds.mjs')
+    cred.buvid3 = await ensureBuvid3(cred)
+    console.log('（已自动补上 buvid3 —— 设备标识，不是身份凭据）')
+  } catch (e) { console.log('（buvid3 补不上：' + String(e.message).slice(0, 80) + '）') }
+}
 const missing = ['sessdata', 'bili_jct', 'buvid3'].filter((k) => !cred[k] || String(cred[k]).trim() === '')
 if (missing.length) {
   console.error(`credentials file is missing values for: ${missing.join(', ')}`)
@@ -192,7 +212,13 @@ if (nav.code !== 0) {
 }
 console.log(`  账号: ${nav.data.uname}   (mid ${nav.data.mid})`)
 console.log(`  手机绑定: ${nav.data.mobile_verified ? '是' : '否'}   硬币 ${nav.data.money}`)
-console.log('  ⚠️ 请确认这就是你的小号；若是主号，停手、换 cookie')
+{
+  const cfg = config()
+  const mid = String(cfg.self?.mid ?? '')
+  const ownerMid = String(cfg.owner?.mid ?? '')
+  if (mid && mid === ownerMid) console.log('  ✓ 这是主人自己的号（他授权你用）—— 每条会自动带标记「' + String(cfg.share?.commentMarker ?? '—— 寻汐') + '」')
+  else console.log('  ⚠️ 请确认这就是你的号；若不是，停手、换 cookie')
+}
 
 // ── 表情（2026-10-20 加）：不再"只发纯文本" ─────────────────────────────
 //   B站 评论区两种表情都能发：
