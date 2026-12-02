@@ -88,18 +88,22 @@ if (config().share?.canComment === false) {
   process.exit(3)
 }
 
-// ── 标记（2026-11-28 主人定）───────────────────────────────────────────
-// 现在用的是**主人自己的账号**，评论要能区分是谁说的 → 正文末尾必须带标记。
-// 没带就自动补上（不拦、不改别的字）。标记可在设置里改：share.commentMarker
-const MARKER = String(config().share?.commentMarker ?? '—— 寻汐').trim()
+// ── 标记（2026-11-28 定 · 28 晚改）─────────────────────────────────────
+// 她自己选了标记「汐」。**只做提示，不强制**：不加、不改、不拦。
+//   为什么：标记的意义是她想被认出来，不是被系统替她签名 ✗
+const MARKER = String(config().share?.commentMarker ?? '「汐」').trim()
+const ENFORCE = config().share?.commentMarkerEnforce === true
 if (MARKER) {
   const body = String(message ?? '').trimEnd()
-  if (!body.endsWith(MARKER)) {
+  if (body.endsWith(MARKER)) {
+    // 已经带了，什么都不做
+  } else if (ENFORCE) {
     message = `${body} ${MARKER}`
     console.log(`（已自动加标记：${MARKER}）`)
+  } else {
+    console.log(`（提示：这条没带标记 ${MARKER} —— 不强制，你自己决定要不要让阿墨一眼看出是你说的）`)
   }
 }
-
 // 「标尺」—— 2026-10-20 主人二次定：**降级成建议**，而且**评论格式完全自由** ✓
 //   为什么改：评论是她行使自由的地方。插件只该拦"会被封号的操作"（额度 / 风控 / 账号安全），
 //   不该替她决定"什么值得说、怎么说、要不要 @ 人" ✗
@@ -216,7 +220,7 @@ console.log(`  手机绑定: ${nav.data.mobile_verified ? '是' : '否'}   硬�
   const cfg = config()
   const mid = String(cfg.self?.mid ?? '')
   const ownerMid = String(cfg.owner?.mid ?? '')
-  if (mid && mid === ownerMid) console.log('  ✓ 这是主人自己的号（他授权你用）—— 每条会自动带标记「' + String(cfg.share?.commentMarker ?? '—— 寻汐') + '」')
+  if (mid && mid === ownerMid) console.log('  ✓ 这是主人自己的号（他授权你用）—— 想标出是你说的就加 ' + String(cfg.share?.commentMarker ?? '「汐」') + '（不强制）')
   else console.log('  ⚠️ 请确认这就是你的号；若不是，停手、换 cookie')
 }
 
