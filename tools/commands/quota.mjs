@@ -24,9 +24,24 @@ const DEFAULTS = { daily: config().quota?.daily ?? 2, scope: config().quota?.sco
 //   · 文件存在但 JSON 坏了 = 状态未知 → **拒绝发言**（check 退出 2），让人来修
 //     （以前是 catch 后直接 DEFAULTS → 坏一次额度就重置，等于闸门失效）
 let corrupt = false
+let bomHealed = false
+/** 读 JSON 前先剥掉 UTF-8 BOM（2026-12-03：PowerShell 写过一次带 BOM，账本被判"损坏"） */
+function stripBom(s) { return String(s).replace(/^\uFEFF/, "") }
+
 const load = () => {
   let raw = {}
-  try { raw = JSON.parse(fs.readFileSync(FILE, 'utf8')) } catch { if (fs.existsSync(FILE)) corrupt = true }
+  try {
+    const text = fs.readFileSync(FILE, 'utf8')
+    const hasBom = text.charCodeAt(0) === 0xFEFF
+    raw = JSON.parse(stripBom(text))
+    if (hasBom) {
+      // 自愈：去掉 BOM 写回（内容不变），并把这件事说清楚
+      try {
+        fs.writeFileSync(FILE, JSON.stringify(raw, null, 1) + '\n', 'utf8')
+        bomHealed = true
+      } catch {}
+    }
+  } catch { if (fs.existsSync(FILE)) corrupt = true }
   // ⚠️ 只认 log（2026-10-17，Kimi 评审 #4）：daily/scope/shareDaily 永远来自 config（实时）；
   //   以前 load 会把 quota.json 里固化的旧值盖在新配置上 → 设置页改了不生效且无提示 ✗
   return { ...DEFAULTS, log: Array.isArray(raw.log) ? raw.log : [] }

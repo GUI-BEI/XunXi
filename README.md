@@ -184,6 +184,28 @@
 - 废掉了旧的 n-gram「学会 227 个主题词」（体检：99% 只出现一次，命中 9 个，54% 的加分来自噪声）
 - 旧提示词里三处「私人日记写偏好校准」已改成直接调 `insight`
 - **数据整理留给她自己做**：`calib build/stat/next/done/skip` 分块读私人日记（一次 20 条、每条 120 字），不灌满上下文；便签写在 `D:\XunXi\MESSAGE-FROM-AMO.md`
+### 两个踩过的坑（2026-12-03）
+
+**① UTF-8 BOM 让额度账本"损坏"**
+
+某次用 PowerShell 写 `quota.json` 时带了 BOM（EF BB BF）→ `JSON.parse` 失败 → 插件按 fail-closed 拒绝发言，
+她看到的是"额度账本损坏"，而文件内容其实完全正常。
+
+- 现在 `quota.mjs` 读账本时**先剥 BOM**，且发现 BOM 就**自愈写回**（内容不变），不再误判
+- 实测：注入 BOM → `quota status` 正常显示账本 → 文件里的 BOM 被清掉
+
+**② "评论发出去了但找不到"——是查找方法错，不是被删**
+
+她查自己刚发的评论时用了 `reply/reply` + `main` 的前三页，都没找到，结论是"可能被删了"。
+实际那条**还在**（`state=0` 正常可见）。原因：
+
+| 错误用法 | 为什么无效 |
+| --- | --- |
+| `x/v2/reply/reply?root=<rpid>` | 只查"某条根评论**下面**的回复"，对根评论自己无效 |
+| `x/v2/reply/main?next=1,2,3` | `next` 是**游标**不是页码，反复拿到同一段 |
+
+正确姿势：`x/v2/reply/main?oid=…&mode=3&seek_rpid=<rpid>` —— 让服务端直接定位到那条评论附近。
+新增命令：`check-comment --rpid <id> --bvid BV…`（输出 state、内容、时间，并解释 state 含义）。
 ### 三、修的问题（原版会遇到）
 
 - **Desktop 版 DSH 找不到 node.exe**：`findNode()` 只认 `dsh-runtimes`（Desktop 版没有这个目录）→ 子进程变成"再启动一次 App"、静默空输出 → 依赖体检全红且**一条明细都没有**。本版补 `PATH` / `Program Files` 候选 + 子进程带 `ELECTRON_RUN_AS_NODE=1`，并在体检结果为空时给出诊断项。
